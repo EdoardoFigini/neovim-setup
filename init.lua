@@ -1,11 +1,11 @@
 local cmd = vim.api.nvim_create_autocmd
 local augroup = vim.api.nvim_create_augroup("UserConfig", {})
 
-local undodir = ""
+local undodir = '/nvim-data/undodir'
 if vim.fn.has('win32') then
-  undodir = os.getenv('LOCALAPPDATA') .. '/.nvim-data/undodir'
+  undodir = os.getenv('LOCALAPPDATA') .. undodir
 else
-  undodir = os.getenv('HOME') .. '/.nvim-data/undodir'
+  undodir = os.getenv('HOME') .. undodir
 end
 if vim.fn.isdirectory(undodir) == 0 then
   vim.fn.mkdir(undodir, 'p')
@@ -48,7 +48,8 @@ o.signcolumn = "yes"
 o.showmatch = true
 o.matchtime = 1 
 o.showmode = false
-o.pumheight = 30
+o.pumheight = 10
+o.pumwidth = 20
 o.pumblend = 0
 o.winblend = 0
 
@@ -108,9 +109,6 @@ map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
 map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
 map("n", "<leader>bd", "<cmd>bdelete<CR>", { desc = "Delete buffer" })
 
-map("n", "<leader>cf", vim.lsp.buf.format)
-map("n", "<leader>cd", "<C-w>d", { desc = "Code diagnostic floating window" })
-
 map("n", "<C-Left>", "<C-w>h")
 map("n", "<C-Right>", "<C-w>l")
 map("n", "<C-Up>", "<C-w>k")
@@ -134,6 +132,34 @@ map("v", ">", ">gv")
 
 map("n", "<leader>rc", ":e " .. os.getenv("LOCALAPPDATA") .. "/nvim/init.lua<CR>", { desc = "Edit configuration" })
 
+local attach_opts = { silent = true }
+local lsp = vim.lsp
+map('n', '<leader>cD', lsp.buf.declaration, attach_opts)
+map('n', '<leader>cd', lsp.buf.definition, attach_opts)
+map('n', '<leader>ci', lsp.buf.implementation, attach_opts)
+map('n', '<leader>ch', lsp.buf.signature_help, attach_opts)
+map("n", "<leader>cf", lsp.buf.format, attach_opts)
+map("n", "<leader>cd", "<C-w>d", { desc = "Code diagnostic floating window" })
+
+map("i", "<Tab>", function()
+  if vim.fn.pumvisible() == 1 then
+    return vim.api.nvim_replace_termcodes("<C-y>", true, false, true)
+  else
+    return vim.api.nvim_replace_termcodes("<Tab>", true, false, true)
+  end
+end, { expr = true, noremap = true, desc = "Accept active suggestion with <Tab>" })
+
+-- ====================
+-- USER MODULES
+-- ====================
+
+local execenv = require("execenv")
+map("n", "<leader>h", "", { desc = "Execution environment" })
+map("n", "<leader>hm", execenv.msvc, { desc = "MSVC (cmd.exe) execution environment" })
+map("n", "<leader>hp", execenv.pwsh, { desc = "Powershell 7 execution environment" })
+map("n", "<leader>hc", execenv.cmd, { desc = "Command Prompt execution environment" })
+map("n", "<leader>hl", execenv.wsl, { desc = "Linux (WSL) execution environment" })
+
 -- ==================== 
 -- PLUGINS 
 -- ==================== 
@@ -147,8 +173,10 @@ vim.lsp.enable({ "lua_ls", "clangd" })
 vim.diagnostic.config({
   virtual_lines = {
     current_line = true
-  }
+  },
+  update_in_insert = true,
 })
+
 
 cmd("LspAttach", {
   callback = function(ev)
@@ -169,13 +197,14 @@ require("gruber-darker").setup({
 
 vim.cmd.colorscheme("gruber-darker")
 
-
--- useful functionalities
+-- ====================
+-- USEFUL FUNCTIONALITIES
+-- ====================
 
 cmd("TextYankPost", {
   group = augroup,
   callback = function()
-    vim.highlight.on_yank()
+    vim.hl.on_yank()
   end,
 })
 
@@ -203,6 +232,31 @@ cmd("BufWritePre", {
   end,
 })
 
+cmd("TextChangedI", {
+  callback = function()
+    if #vim.lsp.get_clients({ bufnr = 0 }) == 0 then
+      return
+    end
+    local line = vim.api.nvim_get_current_line()
+    local col = vim.fn.col('.') - 1
+    if line:sub(col, col):match("%w%w") then
+      vim.fn.feedkeys(vim.api.nvim_replace_termcodes("<C-x><C-o>", true, false, true), "n")
+    end
+  end,
+})
+
+cmd("InsertCharPre", {
+  callback = function()
+    local char = vim.v.char
+    if char == "(" then
+      vim.defer_fn(function()
+        if #vim.lsp.get_clients({ bufnr = 0 }) > 0 then
+          pcall(vim.lsp.buf.signature_help)
+        end
+      end, 10)
+    end
+  end,
+})
 
 -- ==================== 
 -- STATUSLINE
