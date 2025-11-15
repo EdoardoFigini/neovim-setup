@@ -1,12 +1,7 @@
 local cmd = vim.api.nvim_create_autocmd
 local augroup = vim.api.nvim_create_augroup("UserConfig", {})
 
-local undodir = '/nvim-data/undodir'
-if vim.fn.has('win32') then
-  undodir = os.getenv('LOCALAPPDATA') .. undodir
-else
-  undodir = os.getenv('HOME') .. undodir
-end
+local undodir = vim.fn.stdpath('data') .. '/undodir'
 if vim.fn.isdirectory(undodir) == 0 then
   vim.fn.mkdir(undodir, 'p')
 end
@@ -42,7 +37,7 @@ o.incsearch = true
 
 o.cursorline = true
 o.guicursor = "i:block"
-o.listchars = "tab: ,multispace:|   "
+o.listchars = "tab:> ,multispace:|   "
 o.termguicolors = true
 o.signcolumn = "yes" 
 o.showmatch = true
@@ -130,7 +125,7 @@ map("v", "<A-Up>", "<cmd>m '<-2<CR>gv=gv")
 map("v", "<", "<gv")
 map("v", ">", ">gv")
 
-map("n", "<leader>rc", ":e " .. os.getenv("LOCALAPPDATA") .. "/nvim/init.lua<CR>", { desc = "Edit configuration" })
+map("n", "<leader>rc", ":e " .. vim.fn.stdpath('config') .. "/init.lua<CR>", { desc = "Edit configuration" })
 
 local attach_opts = { silent = true }
 local lsp = vim.lsp
