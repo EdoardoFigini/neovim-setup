@@ -66,7 +66,6 @@ o.autowrite = false
 o.autochdir = false
 o.iskeyword:append("_")
 o.path:append("**")
-o.clipboard:append("unnamedplus")
 o.encoding = "UTF-8"
 
 o.completeopt = { "menuone", "popup", "noinsert", "noselect" }
@@ -98,7 +97,10 @@ map("n", "<leader>|",  "<cmd>vsplit<CR>")
 map("n", "<leader>-",  "<cmd>split<CR>")
 map("n", "<leader>w",  "<cmd>set wrap!<CR>")
 
-map("n", "Y", "y$", { desc = "Yank to EOL" })
+map({ "n", "v" }, "Y", "y$", { desc = "Yank to EOL" })
+map({ "n", "v" }, "<leader>y", "\"+y"  , { desc = "Yank to system clipboard" })
+map({ "n", "v" }, "<leader>yy", "\"+yy", { desc = "Yank to system clipboard" })
+map({ "n", "v" }, "<leader>p", '"+p', { desc = "Paste from system clipboard" })
 
 map("n", "<S-l>", "<cmd>bnext<CR>", { desc = "Next buffer" })
 map("n", "<S-h>", "<cmd>bprevious<CR>", { desc = "Previous buffer" })
