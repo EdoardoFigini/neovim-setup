@@ -37,7 +37,7 @@ o.incsearch = true
 
 o.cursorline = true
 o.guicursor = "i:block"
-o.listchars = "tab:> ,multispace:|   "
+o.listchars = "tab:> "
 o.termguicolors = true
 o.signcolumn = "yes" 
 o.showmatch = true
@@ -67,6 +67,7 @@ o.autochdir = false
 o.iskeyword:append("_")
 o.path:append("**")
 o.encoding = "UTF-8"
+o.fileformat = "unix"
 
 o.completeopt = { "menuone", "popup", "noinsert", "noselect" }
 o.wildmenu = true
@@ -129,6 +130,8 @@ map("v", ">", ">gv")
 
 map("n", "<leader>rc", ":e " .. vim.fn.stdpath('config') .. "/init.lua<CR>", { desc = "Edit configuration" })
 
+map("i", "<C-Space>", "<C-x><C-o>");
+
 local attach_opts = { silent = true }
 local lsp = vim.lsp
 map('n', '<leader>cD', lsp.buf.declaration, attach_opts)
@@ -166,7 +169,7 @@ vim.pack.add({
   { src = "https://github.com/neovim/nvim-lspconfig" },
 })
 
-vim.lsp.enable({ "lua_ls", "clangd" })
+vim.lsp.enable({ "lua_ls", "clangd", "rust-analyzer" })
 vim.diagnostic.config({
   virtual_lines = {
     current_line = true
