@@ -232,50 +232,52 @@ cmd("BufWritePre", {
   end,
 })
 
-cmd("TextChangedI", {
-  callback = function()
-    if #vim.lsp.get_clients({ bufnr = 0 }) == 0 then
-      return
-    end
-    local line = vim.api.nvim_get_current_line()
-    local col = vim.fn.col('.') - 1
-    if line:sub(col, col):match("%w%w") then
-      vim.fn.feedkeys(vim.api.nvim_replace_termcodes("<C-x><C-o>", true, false, true), "n")
-    end
-  end,
-})
-
-cmd("InsertCharPre", {
-  callback = function()
-    local char = vim.v.char
-    if char == "(" then
-      vim.defer_fn(function()
-        if #vim.lsp.get_clients({ bufnr = 0 }) > 0 then
-          pcall(vim.lsp.buf.signature_help)
-        end
-      end, 10)
-    end
-  end,
-})
-
 -- ==================== 
 -- STATUSLINE
 -- ==================== 
 
 local cached_branch = ""
+local cached_diff = ""
 
 local function update_branch()
   vim.system({"git", "branch", "--show-current"}, { text = true }, function(obj)
     if obj.code == 0 and obj.stdout ~= "" then
-      cached_branch = "  " .. vim.trim(obj.stdout) .. " "
+      cached_branch = vim.trim(obj.stdout)
     else
       cached_branch = ""
     end
   end)
 end
 
-vim.api.nvim_create_autocmd({ "BufEnter", "DirChanged" }, {
-  callback = update_branch,
+local function update_diff()
+  local buf_name = vim.api.nvim_buf_get_name(0)
+  if buf_name == "" then
+    cached_diff = ""
+    return
+  end
+
+  vim.system({"git", "diff", "--numstat", buf_name}, { text = true }, function(obj)
+    if obj.code == 0 and obj.stdout ~= "" then
+      local res = vim.trim(obj.stdout)
+      local add, del = res:match("(%d+)%s+(%d+)")
+      vim.schedule(function()
+        cached_diff = " " .. (add or 0) .. "+ " .. (del or 0) .. "-"
+        vim.cmd('redrawstatus')
+      end)
+    else
+      vim.schedule(function()
+        cached_diff = ""
+      end)
+    end
+  end)
+end
+
+cmd({ "BufEnter", "DirChanged" }, {
+  callback = function() update_branch(); update_diff() end,
+})
+
+cmd({ "BufWritePost" }, {
+  callback = update_diff,
 })
 
 local function file_type()
@@ -292,7 +294,7 @@ local function word_count()
   local ft = vim.bo.filetype
   if ft == "markdown" or ft == "text" or ft == "tex" then
     local words = vim.fn.wordcount().words
-    return "  " .. words .. " words "
+    return "  " .. words .. "w "
   end
   return ""
 end
@@ -335,39 +337,53 @@ local function lsp_status()
   return "  [" .. table.concat(vim.tbl_map(function(c) return c.name end, clients), ", ") .. "]"
 end
 
+local function diags_status()
+  local diags = vim.diagnostic;
+  local count = {
+    errors = #diags.get(0, { severity = diags.severity.ERROR }),
+    warnings = #diags.get(0, { severity = diags.severity.WARN }),
+    info = #diags.get(0, { severity = diags.severity.INFO }),
+    hints = #diags.get(0, { severity = diags.severity.HINT }),
+  }
+
+  local parts = {}
+  table.insert(parts, "%#DiagnosticError#" .. count.errors   .. "%*")
+  table.insert(parts, "%#DiagnosticWarn#" .. count.warnings .. "%*")
+  table.insert(parts, "%#DiagnosticInfo#" .. count.info .. "%*")
+  table.insert(parts, "%#DiagnosticHint#" .. count.hints .. "%*")
+
+  return (count.errors + count.warnings + count.hints + count.info) > 0 and ("  [" .. table.concat(parts, " ") .. "]") or ""
+end
+
 _G.git_branch = function()
-  return cached_branch
+  return cached_branch ~= "" and ("git:" .. cached_branch .. cached_diff) or ""
 end
 _G.mode_icon = mode_icon
 _G.file_type = file_type
 _G.file_size = file_size
 _G.lsp_status = lsp_status
+_G.word_count = word_count
+_G.diags_status = diags_status
 
-function update_statusline()
-  vim.api.nvim_set_option_value(
-    "statusline",
-    table.concat {
-      "  ",
-      "%{v:lua.mode_icon()}",
-      "  │ %t %h%m%r",
-      "%{v:lua.git_branch()}",
-      " │ ",
-      "%{v:lua.file_type()}",
-      "%{v:lua.lsp_status()}",
-      " | ",
-      "%{v:lua.file_size()}",
-      "%=",                     -- Right-align everything after this
-      "%l:%c  %P ",             -- Line:Column and Percentage
-      " |  ",
-      "%{strftime('%R')}",
-      "  ",
-    },
-    { scope = "local" }
-  )
+_G.render_statusline = function()
+  return table.concat {
+    "  ",
+    mode_icon(),
+    "  │ %f %h%m%r ",
+    git_branch(),
+    " │ ",
+    file_type(),
+    lsp_status(),
+    diags_status(),
+    " | ",
+    file_size(),
+    word_count(),
+    "%=",
+    "%l:%c  %P ",
+    " |  ",
+    os.date("%R"),
+    "  ",
+  }
 end
 
-cmd({"WinEnter", "BufEnter"}, {
-  callback = update_statusline
-})
-
-update_statusline()
+vim.opt.statusline = "%!v:lua.render_statusline()"
